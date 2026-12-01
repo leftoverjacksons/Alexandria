@@ -1,4 +1,4 @@
-# Alexandria Pack Format — Version 1.0
+# Alexandria Pack Format — Version 1.1
 
 Status: **normative**. The converter (`converter/`) and the core library
 (`core/`) implement this document. If they disagree with it, they are wrong.
@@ -40,7 +40,7 @@ A pack is one or more **volume files**:
 |---|---|---|---|
 | 0 | u8[8] | magic | `"ALXPACK\0"` |
 | 8 | u16 | version_major | 1 |
-| 10 | u16 | version_minor | 0 |
+| 10 | u16 | version_minor | 1 (1.0 packs: 0) |
 | 12 | u32 | flags | 0 (reserved) |
 | 16 | u32 | header_size | 64 |
 | 20 | u32 | section_count | Number of section directory entries |
@@ -151,11 +151,29 @@ An array of `title_count` entries of 12 bytes each, **sorted** by:
 Every article has exactly one canonical entry. Aliases with the same key and
 target as another entry are removed.
 
-### 4.5 `DICT`: zstd dictionary
+### 4.5 `WIDX`: word-start index (optional, since 1.1)
+
+Same entry layout and sort order as `TIDX` (§4.4). There is one entry per
+**canonical** title and per qualifying word position: the key is the suffix of
+the title's key starting at word *i* ≥ 2 (the first word is already covered by
+`TIDX`). A suffix is skipped if its first word is a single character or is in
+this stop list:
+
+`a an and as at by de del der des di du for from in into la le les of on or
+the to with von van y`
+
+`display` is the canonical display title. The alias bit is always 0. Entries
+with equal key and target are stored once. The number of entries is the
+section length divided by 12.
+
+Example: *Acute myocardial infarction* yields the keys
+`myocardial infarction` and `infarction`.
+
+### 4.6 `DICT`: zstd dictionary
 
 The raw bytes of a zstd dictionary, as produced by `zstd --train`.
 
-### 4.6 `BLOB`: article bodies
+### 4.7 `BLOB`: article bodies
 
 Concatenated stored article bodies. Bodies are addressed only through `ARTI`.
 A codec 1 or 2 body is exactly one zstd frame, and its content size field is
@@ -202,6 +220,12 @@ still match.
 To search for a normalised query `q`, binary-search `TIDX` for the first entry
 whose key ≥ `q`. Then read forward while each key starts with `q`. Because of
 the sort order, an exact match comes first.
+
+### 5.3 Word search
+
+The same procedure applied to `WIDX` finds titles that contain a word
+starting with `q`. A reader typically shows `TIDX` matches first and then
+`WIDX` matches whose article is not already listed.
 
 ## 6. Article body encoding
 

@@ -129,7 +129,7 @@ def cmd_convert(a):
             if len(samples) >= 32:
                 t2 = time.time()
                 try:
-                    d = zstandard.train_dictionary(a.dict_size, samples, level=a.level, threads=a.jobs)
+                    d = zstandard.train_dictionary(a.dict_size, samples, steps=a.dict_steps, threads=a.jobs)
                     dict_bytes = d.as_bytes()
                     _log(f"Trained {len(dict_bytes)} byte dictionary on {len(samples)} samples ({time.time() - t2:.1f} s)")
                 except zstandard.ZstdError as ex:
@@ -148,7 +148,7 @@ def cmd_convert(a):
             stats = PackWriter(a.output, a.max_volume_size).write(
                 meta, idx.titles, idx.aliases,
                 pool.imap(_compress_worker, bodies(), chunksize=64),
-                dict_bytes, idx.main_id,
+                dict_bytes, idx.main_id, word_index=not a.no_word_index,
             )
         _log(f"  done ({time.time() - t3:.1f} s)")
 
@@ -160,6 +160,7 @@ def cmd_convert(a):
     _log(f"Token bytes     {stats['body_bytes'] / 1e6:.1f} MB")
     _log(f"Stored bytes    {stats['stored_bytes'] / 1e6:.1f} MB "
          f"(ratio {stats['body_bytes'] / max(1, stats['stored_bytes']):.2f})")
+    _log(f"Word entries    {stats['word_entries']}")
     _log(f"Index + strings {(stats['index_bytes'] + stats['strings_bytes']) / 1e6:.1f} MB")
     _log(f"Largest article {stats['max_body'] / 1e3:.1f} KB")
     _log(f"Pack size       {total / 1e6:.1f} MB")
@@ -227,6 +228,7 @@ def cmd_info(a):
     print(f"Version      {r.version[0]}.{r.version[1]}")
     print(f"Articles     {r.article_count}")
     print(f"Titles       {r.title_count}")
+    print(f"Word entries {r.word_count}")
     print(f"Volumes      {r.volume_count}")
     print(f"Max article  {r.max_article_size} bytes")
     print(f"Main article {r.main_id if r.main_id is None else f'{r.main_id} ({r.article(r.main_id).title})'}")
@@ -238,7 +240,8 @@ def cmd_info(a):
 
 def cmd_search(a):
     r = PackReader(a.pack)
-    for key, display, aid, alias in r.search(a.query, a.limit):
+    hits = r.search_words(a.query, a.limit) if a.words else r.search(a.query, a.limit)
+    for key, display, aid, alias in hits:
         target = r.article(aid).title
         if alias and display != target:
             print(f"{aid:>7}  {display} → {target}")
@@ -297,8 +300,11 @@ def main(argv=None):
     c.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     c.add_argument("--level", type=int, default=19, help="zstd level (default 19)")
     c.add_argument("--no-dict", action="store_true")
+    c.add_argument("--no-word-index", action="store_true", help="omit the WIDX section")
     c.add_argument("--dict-size", type=int, default=112640)
     c.add_argument("--dict-sample-bytes", type=int, default=64 << 20)
+    c.add_argument("--dict-steps", type=int, default=8,
+                   help="dictionary parameter search steps (0 = exhaustive; slow)")
     c.add_argument("--sample", type=int, default=0, help="convert only N evenly spaced articles")
     c.add_argument("--max-volume-size", type=int, default=F.MAX_VOLUME_SIZE)
     c.add_argument("--title", default="")
@@ -315,6 +321,7 @@ def main(argv=None):
     s.add_argument("pack")
     s.add_argument("query")
     s.add_argument("--limit", type=int, default=20)
+    s.add_argument("--words", action="store_true", help="search the word-start index")
     s.set_defaults(fn=cmd_search)
 
     s = sub.add_parser("show")

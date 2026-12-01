@@ -140,3 +140,28 @@ def test_corruption_is_detected(pack, tmp_path, alx_bin):
     bad.write_bytes(data2)
     res = subprocess.run([alx_bin, "info", str(bad)], capture_output=True, text=True)
     assert res.returncode != 0 and "not a supported pack" in res.stderr
+
+
+def test_word_index(pack):
+    r = PackReader(str(pack))
+    assert r.word_count > 0
+    hits = r.search_words("infarc")
+    assert [(h[1], h[3]) for h in hits] == [("Myocardial infarction", False)]
+    assert [h[1] for h in r.search_words("artery")] == ["Coronary artery"]
+    assert [h[1] for h in r.search_words("disease")] == ["Ménière's disease"]
+    assert r.search_words("myocardial") == []  # first words are in TIDX, not WIDX
+    assert r.search_words("of") == []
+
+
+@pytest.mark.parametrize("query", ["", "inf", "artery", "dis", "0", "zz"])
+def test_c_word_search_matches_python(pack, alx_bin, query):
+    r = PackReader(str(pack))
+    py = [f"{aid:>7}  {display}" for key, display, aid, alias in r.search_words(query, 25)]
+    assert _alx(alx_bin, "words", str(pack), query, "25").splitlines() == py
+
+
+def test_pack_without_word_index(tmp_path, alx_bin):
+    pack = build(tmp_path, n=40, extra_args=("--no-word-index",))
+    r = PackReader(str(pack))
+    assert r.word_count == 0 and r.search_words("infarc") == []
+    assert _alx(alx_bin, "words", str(pack), "infarc") == ""

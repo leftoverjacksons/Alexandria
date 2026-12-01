@@ -66,6 +66,28 @@ def build_title_index(titles: list[str], aliases: Iterable[tuple[str, int]]):
     return out
 
 
+# Words that never start a word-index entry (docs/pack-format.md §5.3).
+WORD_STOPLIST = frozenset("""
+a an and as at by de del der des di du for from in into la le les of on or
+the to with von van y
+""".split())
+
+
+def build_word_index(titles: list[str]):
+    """Word-start entries for canonical titles: every suffix of the key that
+    begins at the second or a later word, unless that word is a stop word or a
+    single character. Returns sorted (key_bytes, 0, article_id, display)."""
+    entries = set()
+    for aid, t in enumerate(titles):
+        words = title_key(t).split(" ")
+        for i in range(1, len(words)):
+            w = words[i]
+            if len(w) < 2 or w in WORD_STOPLIST:
+                continue
+            entries.add((" ".join(words[i:]).encode("utf-8"), 0, aid, t))
+    return sorted(entries, key=lambda e: (e[0], e[2]))
+
+
 def encode_meta(meta: dict[str, str]) -> bytes:
     out = bytearray(struct.pack("<I", len(meta)))
     for k, v in meta.items():
@@ -91,6 +113,7 @@ class PackWriter:
         bodies: Iterable[tuple[bytes, int, int]],
         dictionary: Optional[bytes],
         main_id: Optional[int],
+        word_index: bool = True,
     ) -> dict:
         """bodies yields (stored_bytes, codec, body_size) in article-ID order."""
         n_articles = len(titles)
@@ -102,6 +125,10 @@ class PackWriter:
             koff = pool.add(key.decode("utf-8"))
             doff = title_offs[aid] if not is_alias else pool.add(display)
             tidx_buf += F.TIDX_ENTRY.pack(koff, doff, aid | (F.ALIAS_BIT if is_alias else 0))
+        widx_buf = bytearray()
+        widx = build_word_index(titles) if word_index else []
+        for key, _, aid, display in widx:
+            widx_buf += F.TIDX_ENTRY.pack(pool.add(key.decode("utf-8")), title_offs[aid], aid)
         meta_buf = encode_meta(meta)
         strs_buf = bytes(pool.buf)
 
@@ -123,6 +150,8 @@ class PackWriter:
         put(F.SEC_META, meta_buf)
         put(F.SEC_STRS, strs_buf)
         put(F.SEC_TIDX, bytes(tidx_buf))
+        if widx_buf:
+            put(F.SEC_WIDX, bytes(widx_buf))
         if dictionary:
             put(F.SEC_DICT, dictionary)
         arti_off = f.tell()
@@ -212,6 +241,7 @@ class PackWriter:
             "body_bytes": body_total,
             "max_body": max_body,
             "strings_bytes": len(strs_buf),
-            "index_bytes": len(tidx_buf),
+            "index_bytes": len(tidx_buf) + len(widx_buf),
+            "word_entries": len(widx),
             "dict_bytes": len(dictionary) if dictionary else 0,
         }

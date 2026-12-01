@@ -5,7 +5,7 @@
 > that alters a decision recorded here. Detailed specifications live in `docs/`
 > and are linked from the relevant section.
 
-**Status:** Phase 1 (backend) functionally complete; Phase 2 (simulator) next
+**Status:** Phase 1 done; Phase 2 (simulator) implemented, awaiting hands-on evaluation on a local machine
 **Last updated:** 2026-12-01
 
 ---
@@ -72,26 +72,43 @@ It has three deliverables, built in this order:
 
 Status key: ☐ not started · ◐ in progress · ☑ done
 
-### Phase 1 — Backend (current)
+### Phase 1 — Backend (done)
 - ☑ Repository scaffold, licence, design document
 - ☑ Pack format v1 specification (`docs/pack-format.md`)
 - ☑ Converter: ZIM → pack (Python, `converter/`)
 - ☑ Core C99 library: open pack, title/redirect prefix search, load and
      tokenise articles (`core/`)
 - ☑ CLI tool `alx` for inspection and terminal reading
-- ☑ Tests: synthetic ZIM → pack → C reader round trip (26 tests, incl. fuzzing)
+- ☑ Tests: synthetic ZIM → pack → C reader round trip, incl. fuzzing
 - ☑ Build WikiMed (nopic) pack and record size/performance figures in §8.4
-- ☐ Speed up dictionary training (currently 73% of build time)
-- ☐ Word-start search ("infarction" → "Myocardial infarction"); see R3
-- ☐ CI (GitHub Actions): build, unit tests, cross-language tests
+- ☑ Dictionary training 381 s → 6 s (`--dict-steps`, −0.5% ratio)
+- ☑ Word-start search: optional `WIDX` section, format 1.1 ("infarction" →
+     "Myocardial infarction")
+- ☑ One-command reproducible build: `scripts/build-pack.sh`
+- ☑ CI workflow (`.github/workflows/ci.yml`): build with sanitizers, C unit
+     tests, converter, cross-language and UI tests
 
-### Phase 2 — Simulator
-- ☐ Bitmap font pipeline (TTF → pre-rasterised C arrays, shared with firmware)
-- ☐ Layout engine in core: word wrap, headings, lists, table rows, links
-- ☐ Framebuffer abstraction with configurable resolution and palette
-- ☐ SDL2 simulator: mouse wheel = rotate, click = press, long-click = back
-- ☐ Navigation model: search, article view, link mode, back stack, bookmarks
-- ☐ E-paper refresh emulation (configurable latency) to evaluate usability
+### Phase 2 — Simulator (current)
+- ☑ Font pipeline: TTF → pre-rasterised 4-bit font sets loaded at runtime
+     (`tools/fontgen.py`, `docs/font-format.md`, `assets/fonts/*.alf`)
+- ☑ Palette framebuffer with coverage→palette blending that never introduces
+     stray hues on colour panels (`core/src/gfx.c`)
+- ☑ Layout engine: word wrap, glued-word handling, headings, lists with
+     markers/numbering, two-column key/value table rows, multi-column rows,
+     notes, captions, sup/sub, links (`core/src/layout.c`)
+- ☑ Display profiles: spectra6, kaleido3, mono4, lcd (`core/src/profile.c`)
+- ☑ UI state machine shared by all platforms (`core/src/ui.c`): home, search
+     (letter wheel + live prefix/word results), article (pages, link mode),
+     menu, contents, history, about/attribution page, back stack
+- ☑ SDL2 simulator with e-paper refresh emulation, plus headless scripted mode
+     with PNG snapshots (`sim/alx_sim.c`)
+- ☑ Headless UI tests (pytest) and ASan stress run over 400 random articles
+- ☐ **Hands-on evaluation in the interactive simulator (local machine):**
+     knob ergonomics, page vs. line scrolling, refresh latency per profile,
+     font size, Spectra 6 vs. Kaleido 3. Record findings in §11 and §14.
+- ☐ Bookmarks and persistent history (platform storage hook)
+- ☐ Incremental (lazy) layout for very long articles on the MCU (see §8.4)
+- ☐ Contents entries for long articles: show page numbers
 
 ### Phase 3 — Images
 - ☐ Converter: image extraction, scaling, palette-aware dithering
@@ -123,10 +140,10 @@ Status key: ☐ not started · ◐ in progress · ☑ done
                                                   │  *.alx pack files (copied to SD / storage)
             ┌─────────────────────────────────────▼─────────────────────────────────────────────┐
             │  core/ (portable C99, no OS assumptions)                                           │
-            │    io abstraction · pack reader · title search · article tokeniser · (layout)      │
+            │    io · pack reader · title/word search · tokeniser · fonts · layout · UI          │
             └──────────┬───────────────────────────┬───────────────────────────────┬────────────┘
                        │                           │                               │
-              tools/alx (CLI)              sim/ (SDL2, Phase 2)          android/ (NDK, Phase 4)
+        tools/alx, alx-shot (CLI)        sim/alx-sim (SDL2)             android/ (NDK, Phase 4)
                                                                          firmware/ (ESP-IDF, Phase 5)
 ```
 
@@ -136,11 +153,14 @@ Status key: ☐ not started · ◐ in progress · ☑ done
 |---|---|
 | `DESIGN.md` | This document |
 | `docs/pack-format.md` | Normative pack format specification |
+| `docs/font-format.md` | Normative font set format specification |
+| `assets/fonts/` | Pre-rasterised font sets (`sans-m.alf`, `sans-s.alf`) and the DejaVu licence |
+| `scripts/` | `build-pack.sh`: download, checksum, convert, verify |
 | `converter/` | Python ZIM → pack converter and reference reader |
 | `core/` | Portable C99 library (`include/alx/*.h`, `src/*.c`) |
-| `tools/` | Host-side utilities (`alx` CLI) |
-| `tests/` | Cross-language round-trip tests |
-| `sim/` | Desktop simulator (Phase 2) |
+| `tools/` | `alx` (inspect/read packs), `alx-shot` (render a page to PNG), `fontgen.py`, PNG writer |
+| `tests/` | C unit tests (Python/cross-language/UI tests live in `converter/tests/`) |
+| `sim/` | Desktop simulator `alx-sim` (SDL2 + headless mode) |
 | `android/` | Android shell (Phase 4) |
 | `firmware/` | ESP32-S3 firmware (Phase 5) |
 | `hardware/` | Schematics, PCB, enclosure (Phase 5) |
@@ -243,8 +263,10 @@ vendored for firmware builds).
 | `alx_pack` | Open/validate a pack, read the section directory, metadata, article table entries and titles. |
 | `alx_search` | Normalise a query; binary-search the title index; return a prefix range. |
 | `alx_article` | Load and decompress one article; iterate its token stream. |
-| `alx_layout` | (Phase 2) Wrap the token stream into lines/pages for a given font and width. |
-| `alx_render` | (Phase 2) Draw laid-out pages into a palette framebuffer. |
+| `gfx`, `font` | Palette framebuffer, font sets, text measuring and drawing (`alx/gfx.h`). |
+| `layout` | Token stream → lines of styled runs and links; page breaking; drawing (`alx/layout.h`). |
+| `profile` | Built-in display profiles (`alx/profile.h`). |
+| `ui` | Reader state machine and screens driven by rotate/press/back/menu (`alx/ui.h`). |
 
 ### 8.2 Memory rules
 
@@ -270,7 +292,8 @@ be measured on the hardware.
 
 | Pack | Articles | Titles (incl. redirects) | Source ZIM | Pack size | Build time |
 |---|---|---|---|---|---|
-| WikiMed nopic 2026-10 | 104,217 | 332,482 | 1,048 MB | **161 MB** | 524 s |
+| WikiMed nopic 2026-10 (converter 0.1.0) | 104,217 | 332,482 | 1,048 MB | 161 MB | 524 s |
+| WikiMed nopic 2026-10 (+ word index, fast dictionary) | 104,217 | 332,482 + 144,257 word entries | 1,048 MB | **165 MB** | **166 s** |
 
 Breakdown for WikiMed nopic:
 
@@ -288,6 +311,14 @@ Breakdown for WikiMed nopic:
 The pack is 6.5× smaller than the source ZIM. This comes mainly from dropping
 references, navigation, styles and the Xapian full-text index, and from the
 compact token encoding.
+
+**Layout cost.** The largest article (*List of bacteria genera*, 284 KB:
+8,144 lines, 33,287 runs, 6,074 links) lays out in about 25 ms on the desktop,
+including process start, and needs about 0.9 MB of layout data. On the
+ESP32-S3, expect roughly 0.5–1.5 s (to be measured). Lazy page-by-page layout
+is the planned mitigation. A typical article (median 1.1 KB) is negligible.
+
+**Font sets** are 1.24 MB (`sans-m`) and 0.85 MB (`sans-s`), held in PSRAM.
 
 **Implied ESP32-S3 RAM budget** (PSRAM): largest body 284 KB, plus the
 largest stored body 64 KB, plus the zstd decompression context (≈100–160 KB),
@@ -419,3 +450,11 @@ stack-up). Default assumption: user-supplied light (headlamp).
 | 2026-12-01 | Title index and article table are read from storage, never cached in RAM | Scales to the full English Wikipedia (millions of titles) on 8 MB PSRAM; ~2 reads per binary-search probe |
 | 2026-12-01 | Among redirects with the same key and target, keep the plainest display form | "Heart attack" rather than "Heart-attack" / "HEART ATTACK" in result lists |
 | 2026-12-01 | Release gate: a pack ships only if both the C and Python verifiers pass | Two independent implementations of the format catch converter and reader bugs |
+| 2026-12-01 | Word-start search as an optional `WIDX` section (format 1.1) | Older readers ignore it; canonical titles only and a stop list keep it small (+2.2% pack size) |
+| 2026-12-01 | Fonts are pre-rasterised 4-bit coverage bitmaps in a runtime-loaded file, rasterised from DejaVu Sans | No TrueType engine on the MCU; identical rendering everywhere; swappable per display; DejaVu has broad coverage (Greek, symbols, arrows) and a permissive licence |
+| 2026-12-01 | Text anti-aliasing only uses palette colours on the fg–bg line | Prevents coloured fringes on Spectra 6; greys used where the panel has them |
+| 2026-12-01 | The UI is in the core library, not in each platform | Simulator, Android and firmware behave identically; the simulator tests the real device UI |
+| 2026-12-01 | One detent = one page on e-paper profiles; 3 lines on the instant LCD profile | Each e-paper refresh is costly; scrolling is natural on fast displays (configurable) |
+| 2026-12-01 | Search wheel: a–z, 0–9, space, ⌫, ✓ with live results; hold = delete | Minimal rotations per letter; results update after every letter so most lookups need 3–5 letters |
+| 2026-12-01 | Link mode moves between links in document order, turning pages as needed | Every link is reachable with the knob alone |
+| 2026-12-01 | Search collapses multiple titles of one article, preferring the canonical title | "Tourniquet" rather than a misspelling redirect |

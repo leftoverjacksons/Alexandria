@@ -6,7 +6,7 @@ import struct
 MAGIC = b"ALXPACK\0"
 VOL_MAGIC = b"ALXVOL\0\0"
 VERSION_MAJOR = 1
-VERSION_MINOR = 0
+VERSION_MINOR = 1
 
 HEADER = struct.Struct("<8sHHIIIQIIIHHII8s")  # 64 bytes
 VOL_HEADER = struct.Struct("<8sHHHH8sQ")  # 32 bytes
@@ -42,3 +42,4 @@ SEC_ARTI = fourcc("ARTI")
 SEC_TIDX = fourcc("TIDX")
 SEC_DICT = fourcc("DICT")
 SEC_BLOB = fourcc("BLOB")
+SEC_WIDX = fourcc("WIDX")

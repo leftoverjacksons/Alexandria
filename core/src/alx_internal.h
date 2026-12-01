@@ -26,6 +26,7 @@
 #define ALX_SEC_TIDX ALX_FOURCC('T', 'I', 'D', 'X')
 #define ALX_SEC_DICT ALX_FOURCC('D', 'I', 'C', 'T')
 #define ALX_SEC_BLOB ALX_FOURCC('B', 'L', 'O', 'B')
+#define ALX_SEC_WIDX ALX_FOURCC('W', 'I', 'D', 'X')
 
 enum { ALX_CODEC_STORED = 0, ALX_CODEC_ZSTD = 1, ALX_CODEC_ZSTD_DICT = 2 };
 
@@ -50,7 +51,8 @@ struct alx_pack {
 
     uint32_t section_count;
     alx_section sections[ALX_MAX_SECTIONS];
-    const alx_section *strs, *arti, *tidx, *meta_sec;
+    const alx_section *strs, *arti, *tidx, *widx, *meta_sec;
+    uint32_t word_count;
 
     uint8_t *meta;          /* META section bytes (small, kept in RAM) */
     uint32_t meta_count;

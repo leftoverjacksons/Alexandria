@@ -22,7 +22,7 @@ extern "C" {
 #endif
 
 #define ALX_VERSION_MAJOR 1
-#define ALX_VERSION_MINOR 0
+#define ALX_VERSION_MINOR 1
 
 /* Longest display title returned by the search API (bytes, excluding NUL).
  * MediaWiki limits titles to 255 bytes. Longer titles are truncated on a
@@ -71,6 +71,8 @@ void alx_pack_close(alx_pack *pack);
 
 uint32_t alx_pack_article_count(const alx_pack *pack);
 uint32_t alx_pack_title_count(const alx_pack *pack);
+/* Entries in the optional word-start index (0 if the pack has none). */
+uint32_t alx_pack_word_count(const alx_pack *pack);
 uint32_t alx_pack_volume_count(const alx_pack *pack);
 uint32_t alx_pack_max_article_size(const alx_pack *pack);
 /* ALX_NO_ARTICLE if the pack defines no main article. */
@@ -128,6 +130,12 @@ typedef struct {
  * the `skip`-th match (for paging). An empty query matches every title. */
 alx_status alx_search(alx_pack *pack, const char *query, uint32_t skip,
                       alx_search_hit *hits, size_t max_hits, size_t *n_hits);
+
+/* Like alx_search, but over the word-start index (WIDX, format 1.1): finds
+ * titles containing a word (other than the first) that starts with the
+ * query. Returns no hits if the pack has no word index. */
+alx_status alx_search_words(alx_pack *pack, const char *query, uint32_t skip,
+                            alx_search_hit *hits, size_t max_hits, size_t *n_hits);
 
 /* Title-index position of the first key >= normalised query. */
 alx_status alx_search_lower_bound(alx_pack *pack, const char *normalized_query,

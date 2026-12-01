@@ -3,6 +3,7 @@
  *
  *   alx info   PACK
  *   alx search PACK QUERY [LIMIT]
+ *   alx words  PACK QUERY [LIMIT]   (word-start index)
  *   alx show   PACK (TITLE | #ID) [--links]
  *   alx tokens PACK (TITLE | #ID)
  *   alx verify PACK
@@ -43,6 +44,7 @@ static int cmd_info(alx_pack *p) {
     char title[ALX_TITLE_MAX + 1];
     printf("Articles     %u\n", alx_pack_article_count(p));
     printf("Titles       %u\n", alx_pack_title_count(p));
+    printf("Word entries %u\n", alx_pack_word_count(p));
     printf("Volumes      %u\n", alx_pack_volume_count(p));
     printf("Max article  %u bytes\n", alx_pack_max_article_size(p));
     if (main != ALX_NO_ARTICLE && alx_article_title(p, main, title, sizeof title) == ALX_OK)
@@ -56,12 +58,12 @@ static int cmd_info(alx_pack *p) {
     return 0;
 }
 
-static int cmd_search(alx_pack *p, const char *q, int limit) {
+static int cmd_search(alx_pack *p, const char *q, int limit, int words) {
     alx_search_hit *hits = calloc((size_t)limit, sizeof *hits);
     size_t n, i;
     alx_status st;
     if (!hits) return die("search", ALX_E_NOMEM);
-    st = alx_search(p, q, 0, hits, (size_t)limit, &n);
+    st = words ? alx_search_words(p, q, 0, hits, (size_t)limit, &n) : alx_search(p, q, 0, hits, (size_t)limit, &n);
     if (st) {
         free(hits);
         return die("search", st);
@@ -238,6 +240,7 @@ int main(int argc, char **argv) {
         fprintf(stderr,
                 "usage: alx info PACK\n"
                 "       alx search PACK QUERY [LIMIT]\n"
+                "       alx words PACK QUERY [LIMIT]\n"
                 "       alx show PACK (TITLE|#ID) [--links]\n"
                 "       alx tokens PACK (TITLE|#ID)\n"
                 "       alx verify PACK\n"
@@ -247,7 +250,8 @@ int main(int argc, char **argv) {
     st = alx_pack_open_file(&p, argv[2]);
     if (st) return die(argv[2], st);
     if (!strcmp(argv[1], "info")) rc = cmd_info(p);
-    else if (!strcmp(argv[1], "search") && argc >= 4) rc = cmd_search(p, argv[3], argc >= 5 ? atoi(argv[4]) : 20);
+    else if (!strcmp(argv[1], "search") && argc >= 4) rc = cmd_search(p, argv[3], argc >= 5 ? atoi(argv[4]) : 20, 0);
+    else if (!strcmp(argv[1], "words") && argc >= 4) rc = cmd_search(p, argv[3], argc >= 5 ? atoi(argv[4]) : 20, 1);
     else if (!strcmp(argv[1], "show") && argc >= 4) rc = cmd_show(p, argv[3], argc >= 5 && !strcmp(argv[4], "--links"));
     else if (!strcmp(argv[1], "tokens") && argc >= 4) rc = cmd_tokens(p, argv[3]);
     else if (!strcmp(argv[1], "verify")) rc = cmd_verify(p);

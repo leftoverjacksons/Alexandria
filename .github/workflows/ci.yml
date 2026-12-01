@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y libzstd-dev libsdl2-dev
+
+      - name: Build (sanitizers on)
+        run: |
+          cmake -S . -B build -DALX_SANITIZE=ON
+          cmake --build build -j
+
+      - name: C unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install converter
+        run: pip install -e 'converter[test]'
+
+      - name: Converter and cross-language tests
+        env:
+          ALX_BIN: ${{ github.workspace }}/build/alx
+        run: pytest converter/tests -q

@@ -58,6 +58,10 @@ class PackReader:
         self.strs = self._section(F.SEC_STRS)
         self.arti = self._section(F.SEC_ARTI)
         self.tidx = self._section(F.SEC_TIDX)
+        self.widx = self._section(F.SEC_WIDX, required=False) or b""
+        if len(self.widx) % F.TIDX_ENTRY.size:
+            raise PackError("WIDX size not a multiple of the entry size")
+        self.word_count = len(self.widx) // F.TIDX_ENTRY.size
         d = self._section(F.SEC_DICT, required=False)
         self.dict = zstandard.ZstdCompressionDict(d) if d else None
         if len(self.arti) != self.article_count * F.ARTI_ENTRY.size:
@@ -128,32 +132,41 @@ class PackReader:
             raise PackError("body size mismatch")
         return out
 
-    def title_entry(self, i: int):
-        koff, doff, tgt = F.TIDX_ENTRY.unpack_from(self.tidx, i * F.TIDX_ENTRY.size)
+    def title_entry(self, i: int, index: Optional[bytes] = None):
+        koff, doff, tgt = F.TIDX_ENTRY.unpack_from(self.tidx if index is None else index,
+                                                   i * F.TIDX_ENTRY.size)
         return self.string(koff), self.string(doff), tgt & ~F.ALIAS_BIT, bool(tgt & F.ALIAS_BIT)
 
-    def _key_bytes(self, i: int) -> bytes:
-        (koff,) = struct.unpack_from("<I", self.tidx, i * F.TIDX_ENTRY.size)
+    def _key_bytes(self, index: bytes, i: int) -> bytes:
+        (koff,) = struct.unpack_from("<I", index, i * F.TIDX_ENTRY.size)
         (ln,) = struct.unpack_from("<H", self.strs, koff)
         return self.strs[koff + 2: koff + 2 + ln]
 
-    def search(self, query: str, limit: int = 20):
+    def _prefix_search(self, index: bytes, count: int, query: str, limit: int):
         q = title_key(query).encode("utf-8") if query.strip() else b""
-        lo, hi = 0, self.title_count
+        lo, hi = 0, count
         while lo < hi:
             mid = (lo + hi) // 2
-            if self._key_bytes(mid) < q:
+            if self._key_bytes(index, mid) < q:
                 lo = mid + 1
             else:
                 hi = mid
         out = []
         i = lo
-        while i < self.title_count and len(out) < limit:
-            if not self._key_bytes(i).startswith(q):
+        while i < count and len(out) < limit:
+            if not self._key_bytes(index, i).startswith(q):
                 break
-            out.append(self.title_entry(i))
+            out.append(self.title_entry(i, index))
             i += 1
         return out
+
+    def search(self, query: str, limit: int = 20):
+        """Titles (and redirects) whose key starts with the query."""
+        return self._prefix_search(self.tidx, self.title_count, query, limit)
+
+    def search_words(self, query: str, limit: int = 20):
+        """Titles containing a word that starts with the query (WIDX)."""
+        return self._prefix_search(self.widx, self.word_count, query, limit)
 
     def verify(self) -> list[str]:
         problems = []

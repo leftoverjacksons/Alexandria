@@ -13,3 +13,7 @@ __pycache__/
 *.zim
 *.alx
 *.alx.[0-9]*
+
+# Local pack builds
+/packs/
+/build-*/

@@ -138,6 +138,14 @@ alx_status alx_pack_open(alx_pack **out, const alx_io *io) {
     p->arti = find_section(p, ALX_SEC_ARTI);
     p->tidx = find_section(p, ALX_SEC_TIDX);
     p->meta_sec = find_section(p, ALX_SEC_META);
+    p->widx = find_section(p, ALX_SEC_WIDX);
+    if (p->widx) {
+        if (p->widx->length % ALX_TIDX_ENTRY_SIZE || p->widx->length / ALX_TIDX_ENTRY_SIZE > 0xFFFFFFFFu) {
+            st = ALX_E_CORRUPT;
+            goto fail;
+        }
+        p->word_count = (uint32_t)(p->widx->length / ALX_TIDX_ENTRY_SIZE);
+    }
     st = ALX_E_FORMAT;
     if (!p->strs || !p->arti || !p->tidx || !p->meta_sec) goto fail;
     st = ALX_E_CORRUPT;
@@ -198,6 +206,7 @@ void alx_pack_close(alx_pack *p) {
 
 uint32_t alx_pack_article_count(const alx_pack *p) { return p->article_count; }
 uint32_t alx_pack_title_count(const alx_pack *p) { return p->title_count; }
+uint32_t alx_pack_word_count(const alx_pack *p) { return p->word_count; }
 uint32_t alx_pack_volume_count(const alx_pack *p) { return p->volume_count; }
 uint32_t alx_pack_max_article_size(const alx_pack *p) { return p->max_article_size; }
 uint32_t alx_pack_main_article(const alx_pack *p) { return p->main_article; }
