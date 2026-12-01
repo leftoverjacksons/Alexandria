@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alexandria-convert"
+version = "0.1.0"
+description = "Convert Kiwix ZIM files to Alexandria packs"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["libzim>=3.4", "lxml>=5", "zstandard>=0.22"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+alexandria-convert = "alexandria_convert.cli:main"
+
+[tool.setuptools]
+packages = ["alexandria_convert"]

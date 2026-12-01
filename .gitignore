@@ -1,0 +1,15 @@
+# Build output
+/build/
+*.o
+*.a
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# Content (large; distributed separately, CC BY-SA)
+*.zim
+*.alx
+*.alx.[0-9]*
