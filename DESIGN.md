@@ -6,7 +6,7 @@
 > and are linked from the relevant section.
 
 **Status:** Phase 1 done; Phase 2 (simulator) implemented, awaiting hands-on evaluation on a local machine
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-01 · Session handoff notes: `docs/HANDOFF.md`
 
 ---
 
